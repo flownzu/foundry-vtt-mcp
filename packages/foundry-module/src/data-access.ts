@@ -1834,7 +1834,8 @@ export class FoundryDataAccess {
       type: actor.type,
       ...(actor.img ? { img: actor.img } : {}),
       ...(() => {
-        const pt: any = (actor as any).prototypeToken?.toObject?.() ?? (actor as any).prototypeToken;
+        const pt: any =
+          (actor as any).prototypeToken?.toObject?.() ?? (actor as any).prototypeToken;
         if (!pt) return {};
         return {
           prototypeToken: {
@@ -1843,7 +1844,12 @@ export class FoundryDataAccess {
             height: pt.height,
             alpha: pt.alpha,
             texture: pt.texture
-              ? { src: pt.texture.src, tint: pt.texture.tint, scaleX: pt.texture.scaleX, scaleY: pt.texture.scaleY }
+              ? {
+                  src: pt.texture.src,
+                  tint: pt.texture.tint,
+                  scaleX: pt.texture.scaleX,
+                  scaleY: pt.texture.scaleY,
+                }
               : undefined,
             ring: pt.ring,
           },
@@ -3904,7 +3910,7 @@ export class FoundryDataAccess {
    * Get active scene information
    */
   async getActiveScene(): Promise<SceneInfo> {
-    const scene = (game.scenes as any).current;
+    const scene = (game.scenes as any).current ?? (game.scenes as any).active;
     if (!scene) {
       throw new Error(ERROR_MESSAGES.SCENE_NOT_FOUND);
     }
@@ -5763,7 +5769,7 @@ export class FoundryDataAccess {
     // Audit the permission check
     permissionManager.auditPermissionCheck('modifyScene', permissionCheck, placement);
 
-    const scene = (game.scenes as any).current;
+    const scene = (game.scenes as any).current ?? (game.scenes as any).active;
     if (!scene) {
       throw new Error('No active scene found');
     }
@@ -6501,7 +6507,9 @@ export class FoundryDataAccess {
     const config = { advantage: mode === 'advantage', disadvantage: mode === 'disadvantage' };
     // defaultButton selects the dialog's preselected button; config.advantage alone gets overridden
     const dialog =
-      mode === 'normal' ? { configure: true } : { configure: true, options: { defaultButton: mode } };
+      mode === 'normal'
+        ? { configure: true }
+        : { configure: true, options: { defaultButton: mode } };
     const message = { rollMode: isPublic ? 'publicroll' : 'gmroll' };
     let result: any;
     if (type === 'skill') {
@@ -8019,7 +8027,9 @@ export class FoundryDataAccess {
       } else {
         await targetScene.activate();
         // Auch Spieler holen, die selbst auf eine andere Szene gewechselt sind
-        for (const user of (game.users as any).filter((u: any) => u.active && !u.isGM && u.viewedScene !== targetScene.id)) {
+        for (const user of (game.users as any).filter(
+          (u: any) => u.active && !u.isGM && u.viewedScene !== targetScene.id
+        )) {
           (game.socket as any).emit('pullToScene', targetScene.id, user.id);
         }
       }
@@ -8600,7 +8610,7 @@ export class FoundryDataAccess {
     }
 
     try {
-      const scene = (game.scenes as any).current;
+      const scene = (game.scenes as any).current ?? (game.scenes as any).active;
       if (!scene) {
         throw new Error('No active scene found');
       }
@@ -8657,7 +8667,7 @@ export class FoundryDataAccess {
     }
 
     try {
-      const scene = (game.scenes as any).current;
+      const scene = (game.scenes as any).current ?? (game.scenes as any).active;
       if (!scene) {
         throw new Error('No active scene found');
       }
@@ -8712,7 +8722,7 @@ export class FoundryDataAccess {
     }
 
     try {
-      const scene = (game.scenes as any).current;
+      const scene = (game.scenes as any).current ?? (game.scenes as any).active;
       if (!scene) {
         throw new Error('No active scene found');
       }
@@ -8766,7 +8776,7 @@ export class FoundryDataAccess {
     this.validateFoundryState();
 
     try {
-      const scene = (game.scenes as any).current;
+      const scene = (game.scenes as any).current ?? (game.scenes as any).active;
       if (!scene) {
         throw new Error('No active scene found');
       }
@@ -8830,7 +8840,7 @@ export class FoundryDataAccess {
     }
 
     try {
-      const scene = (game.scenes as any).current;
+      const scene = (game.scenes as any).current ?? (game.scenes as any).active;
       if (!scene) {
         throw new Error('No active scene found');
       }
