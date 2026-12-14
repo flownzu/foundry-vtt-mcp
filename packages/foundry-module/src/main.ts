@@ -90,7 +90,16 @@ class FoundryMCPBridge {
       const enabled = this.settings.getSetting('enabled');
 
       if (enabled) {
-        await this.start();
+        if (this.isDesignatedClient()) {
+          // A dedicated client is often still busy right after 'ready'; give it time and retry
+          void this.startWithRetry(15000);
+        } else if (this.shouldConnect()) {
+          await this.start();
+        } else {
+          console.log(
+            `[${MODULE_ID}] Bridge client user "${this.getBridgeClientUser()}" is online; this client stays disconnected`
+          );
+        }
       }
 
       // Auto-build enhanced creature index if enabled and not exists
@@ -172,6 +181,13 @@ class FoundryMCPBridge {
       return;
     }
 
+    if (!this.shouldConnect()) {
+      console.log(
+        `[${MODULE_ID}] Bridge client user "${this.getBridgeClientUser()}" is online; not starting here`
+      );
+      return;
+    }
+
     this.isConnecting = true;
 
     try {
@@ -249,6 +265,74 @@ class FoundryMCPBridge {
       throw error;
     } finally {
       this.isConnecting = false;
+    }
+  }
+
+  /** Configured bridge client user name, or '' when every GM client may connect. */
+  getBridgeClientUser(): string {
+    return String(this.settings.getSetting('bridgeClientUser') ?? '').trim();
+  }
+
+  /** True if this client is the configured bridge client user. */
+  isDesignatedClient(): boolean {
+    const name = this.getBridgeClientUser();
+    return !!name && game.user?.name === name;
+  }
+
+  /**
+   * Whether this GM client should hold the bridge connection: always without a configured
+   * bridge client user, otherwise only the designated user, or any GM while that user is offline.
+   */
+  shouldConnect(): boolean {
+    const name = this.getBridgeClientUser();
+    if (!name || game.user?.name === name) return true;
+    const designated = game.users?.getName(name);
+    return !designated?.active;
+  }
+
+  /**
+   * Start with a delay and retries. A connection that opened late (after the connect timeout
+   * fired) is still accepted, so the heartbeat runs either way.
+   */
+  async startWithRetry(initialDelayMs: number, attempts = 5, spacingMs = 20000): Promise<void> {
+    await new Promise(resolve => setTimeout(resolve, initialDelayMs));
+    for (let i = 1; i <= attempts; i++) {
+      if (!this.settings.getSetting('enabled') || !this.shouldConnect()) return;
+      try {
+        await this.start();
+        if (this.socketBridge?.isConnected()) return;
+      } catch (error) {
+        console.warn(`[${MODULE_ID}] Bridge start attempt ${i}/${attempts} failed:`, error);
+      }
+      await new Promise(resolve => setTimeout(resolve, spacingMs));
+      if (this.socketBridge?.isConnected()) {
+        console.log(`[${MODULE_ID}] Bridge connection opened late; keeping it`);
+        await this.settings.setSetting('lastConnectionState', 'connected');
+        this.settings.updateConnectionStatusDisplay(true, 17);
+        this.startHeartbeat();
+        return;
+      }
+      if (this.socketBridge) {
+        this.socketBridge.disconnect();
+        this.socketBridge = null;
+      }
+    }
+    console.warn(`[${MODULE_ID}] Bridge could not be started after ${attempts} attempts`);
+  }
+
+  /**
+   * Hand the connection over when the designated bridge client user joins or leaves.
+   */
+  async onUserConnected(user: any, connected: boolean): Promise<void> {
+    if (!this.isGMUser() || !this.settings.getSetting('enabled')) return;
+    const name = this.getBridgeClientUser();
+    if (!name || user?.name !== name || game.user?.name === name) return;
+    if (connected) {
+      console.log(`[${MODULE_ID}] Bridge client user "${name}" joined; handing over the bridge`);
+      await this.stop();
+    } else {
+      console.log(`[${MODULE_ID}] Bridge client user "${name}" left; taking over the bridge`);
+      void this.startWithRetry(3000, 3, 10000);
     }
   }
 
@@ -592,6 +676,13 @@ Hooks.once('ready', async () => {
   } catch (error) {
     console.error(`[${MODULE_ID}] Ready failed:`, error);
   }
+});
+
+// Hand the bridge over between GM clients when the designated bridge client user joins or leaves
+Hooks.on('userConnected', (user: any, connected: boolean) => {
+  foundryMCPBridge.onUserConnected(user, connected).catch(error => {
+    console.error(`[${MODULE_ID}] Bridge handover failed:`, error);
+  });
 });
 
 // Handle settings menu close to check for changes

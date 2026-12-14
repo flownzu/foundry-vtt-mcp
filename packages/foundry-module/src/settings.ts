@@ -201,6 +201,15 @@ export class ModuleSettings {
       onChange: this.onEnabledChange.bind(this),
     });
 
+    game.settings.register(this.moduleId, 'bridgeClientUser', {
+      name: 'Bridge Client User',
+      hint: 'Name of the GM user whose client should hold the bridge connection (e.g. a dedicated user running in an always-on browser). Empty: every GM client connects. Other GM clients only connect while this user is offline.',
+      scope: 'world',
+      config: true,
+      type: String,
+      default: '',
+    });
+
     game.settings.register(this.moduleId, 'connectionType', {
       name: 'Connection Type',
       hint: 'Auto: Smart selection (HTTPS→WebRTC, HTTP→WebSocket). WebRTC: Encrypted P2P (works over internet). WebSocket: Traditional (localhost only).',
