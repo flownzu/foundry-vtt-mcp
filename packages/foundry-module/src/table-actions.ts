@@ -833,11 +833,20 @@ export async function documentOwnership(data: any): Promise<any> {
       changes.default = level;
       continue;
     }
-    const user = pickOne(
-      g().users.filter((u: any) => u.id === who || ci(u.name, who) || ci(u.character?.name, who)),
-      'Benutzer',
-      who
+    const users = g().users;
+    let candidates = users.filter(
+      (u: any) => u.id === who || ci(u.name, who) || ci(u.character?.name, who)
     );
+    if (!candidates.length) {
+      const first = who.toLowerCase();
+      candidates = users.filter((u: any) =>
+        String(u.character?.name ?? '')
+          .toLowerCase()
+          .split(/\s+/)
+          .includes(first)
+      );
+    }
+    const user = pickOne(candidates, 'Benutzer', who);
     if (user.isGM) throw new Error(`${user.name} ist GM und sieht ohnehin alles`);
     changes[user.id] = level;
   }
