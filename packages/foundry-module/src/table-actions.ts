@@ -723,3 +723,125 @@ export async function creatureCard(data: any): Promise<any> {
     conditions: [...(actor.statuses ?? [])].map(statusName),
   };
 }
+
+// ══════════ Sichtbarkeit: Ownership beliebiger Dokumente ══════════
+
+const OWNERSHIP_LEVELS: Record<string, number> = {
+  INHERIT: -1,
+  NONE: 0,
+  LIMITED: 1,
+  OBSERVER: 2,
+  OWNER: 3,
+};
+const levelName = (n: number) =>
+  Object.keys(OWNERSHIP_LEVELS).find(k => OWNERSHIP_LEVELS[k] === n) ?? String(n);
+
+const WORLD_COLLECTIONS: Record<string, string> = {
+  Actor: 'actors',
+  Item: 'items',
+  JournalEntry: 'journal',
+  Scene: 'scenes',
+  RollTable: 'tables',
+  Playlist: 'playlists',
+  Macro: 'macros',
+  Cards: 'cards',
+};
+
+function pickOne(matches: any[], what: string, ident: string): any {
+  if (!matches.length) throw new Error(`${what} nicht gefunden: ${ident}`);
+  if (matches.length > 1)
+    throw new Error(
+      `Mehrere ${what} passen auf ${ident}: ${matches.map((d: any) => `${d.name} (${d.id})`).join(', ')}`
+    );
+  return matches[0];
+}
+
+function resolveOwnedDocument(data: any): any {
+  const ident = String(data.document ?? '').trim();
+  if (!ident) throw new Error('document fehlt');
+  const fromUuid = (globalThis as any).fromUuidSync;
+  if (ident.includes('.') && fromUuid) {
+    const doc = fromUuid(ident);
+    if (doc) return doc;
+  }
+  const type = data.documentType ?? 'JournalEntry';
+  if (type === 'JournalEntryPage') {
+    if (!data.journal)
+      throw new Error('Für JournalEntryPage wird journal (Name oder ID) gebraucht');
+    const journal = resolveOwnedDocument({ document: data.journal, documentType: 'JournalEntry' });
+    return pickOne(
+      journal.pages.filter((p: any) => p.id === ident || ci(p.name, ident)),
+      'Journal-Seiten',
+      ident
+    );
+  }
+  const coll = g()[WORLD_COLLECTIONS[type]];
+  if (!coll) throw new Error(`Unbekannter Dokumenttyp: ${type}`);
+  const exact = coll.filter((d: any) => d.id === ident || ci(d.name, ident));
+  if (exact.length) return pickOne(exact, type, ident);
+  const s = ident.toLowerCase();
+  return pickOne(
+    coll.filter((d: any) =>
+      String(d.name ?? '')
+        .toLowerCase()
+        .includes(s)
+    ),
+    type,
+    ident
+  );
+}
+
+function ownershipReport(doc: any) {
+  const own = doc.ownership ?? {};
+  const users = g()
+    .users.filter((u: any) => !u.isGM)
+    .map((u: any) => {
+      const explicit = own[u.id];
+      return {
+        user: u.name,
+        character: u.character?.name ?? null,
+        level: explicit === undefined ? 'INHERIT' : levelName(explicit),
+        effective: levelName(
+          doc.getUserLevel ? doc.getUserLevel(u) : (explicit ?? own.default ?? 0)
+        ),
+      };
+    });
+  return {
+    document: doc.name,
+    type: doc.documentName,
+    uuid: doc.uuid,
+    default: levelName(own.default ?? 0),
+    users,
+  };
+}
+
+export async function documentOwnership(data: any): Promise<any> {
+  requireGM();
+  const doc = resolveOwnedDocument(data);
+  if (data.action === 'list') return { success: true, ...ownershipReport(doc) };
+
+  const changes: Record<string, number> = {};
+  for (const grant of data.grants ?? []) {
+    const level = OWNERSHIP_LEVELS[grant.level];
+    if (level === undefined) throw new Error(`Unbekannte Stufe: ${grant.level}`);
+    const who = String(grant.user ?? '').trim();
+    if (['default', 'all', 'all players', 'alle', 'alle spieler'].includes(who.toLowerCase())) {
+      if (level === -1 && !doc.isEmbedded)
+        throw new Error(
+          'INHERIT als Standard gibt es nur für eingebettete Dokumente (Journal-Seiten)'
+        );
+      changes.default = level;
+      continue;
+    }
+    const user = pickOne(
+      g().users.filter((u: any) => u.id === who || ci(u.name, who) || ci(u.character?.name, who)),
+      'Benutzer',
+      who
+    );
+    if (user.isGM) throw new Error(`${user.name} ist GM und sieht ohnehin alles`);
+    changes[user.id] = level;
+  }
+  if (!Object.keys(changes).length) throw new Error('grants fehlt');
+  await doc.update({ ownership: changes });
+  return { success: true, ...ownershipReport(doc) };
+}

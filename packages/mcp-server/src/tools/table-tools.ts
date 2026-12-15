@@ -94,6 +94,36 @@ const schemas = {
   'creature-card': z
     .object({ target: z.string().optional(), actor: z.string().optional(), sceneIdentifier: scene })
     .strict(),
+  'document-ownership': z
+    .object({
+      action: z.enum(['list', 'set']),
+      documentType: z
+        .enum([
+          'JournalEntry',
+          'JournalEntryPage',
+          'Actor',
+          'Item',
+          'Scene',
+          'RollTable',
+          'Playlist',
+          'Macro',
+          'Cards',
+        ])
+        .optional(),
+      document: z.string().min(1),
+      journal: z.string().optional(),
+      grants: z
+        .array(
+          z
+            .object({
+              user: z.string().min(1),
+              level: z.enum(['INHERIT', 'NONE', 'LIMITED', 'OBSERVER', 'OWNER']),
+            })
+            .strict()
+        )
+        .optional(),
+    })
+    .strict(),
 } as const;
 
 type ToolName = keyof typeof schemas;
@@ -108,6 +138,7 @@ const queryNames: Record<ToolName, string> = {
   'run-macro': 'runMacro',
   'scene-view': 'sceneView',
   'creature-card': 'creatureCard',
+  'document-ownership': 'documentOwnership',
 };
 
 const sceneProp = {
@@ -303,6 +334,56 @@ export class TableTools {
             },
             sceneIdentifier: sceneProp,
           },
+        },
+      },
+      {
+        name: 'document-ownership',
+        description:
+          'Read or set who can see a world document (journal, journal page, actor, item, scene, roll table, playlist, macro, cards). ' +
+          'document: name, id or uuid (a unique part of the name also works). For a journal page give documentType JournalEntryPage, ' +
+          'the page name or id as document and the journal as journal. grants: user name or the name of their character ' +
+          'or "default" for all players, with level NONE, LIMITED, OBSERVER (can read) or OWNER; INHERIT drops a user back to the default ' +
+          '(or, as default of a page, to the journal). Only the users named change. Returns the levels of every player.',
+        inputSchema: {
+          type: 'object',
+          properties: {
+            action: { type: 'string', enum: ['list', 'set'] },
+            documentType: {
+              type: 'string',
+              enum: [
+                'JournalEntry',
+                'JournalEntryPage',
+                'Actor',
+                'Item',
+                'Scene',
+                'RollTable',
+                'Playlist',
+                'Macro',
+                'Cards',
+              ],
+              description: 'Default JournalEntry',
+            },
+            document: { type: 'string' },
+            journal: {
+              type: 'string',
+              description: 'Journal name or id, only for JournalEntryPage',
+            },
+            grants: {
+              type: 'array',
+              items: {
+                type: 'object',
+                properties: {
+                  user: { type: 'string' },
+                  level: {
+                    type: 'string',
+                    enum: ['INHERIT', 'NONE', 'LIMITED', 'OBSERVER', 'OWNER'],
+                  },
+                },
+                required: ['user', 'level'],
+              },
+            },
+          },
+          required: ['action', 'document'],
         },
       },
     ];
