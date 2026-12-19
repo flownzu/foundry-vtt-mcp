@@ -62,7 +62,7 @@ export class CharacterTools {
       {
         name: 'get-character',
         description:
-          'Retrieve character information optimized for minimal token usage. Returns: full stats (abilities, skills, saves, AC, HP), action names, active effects/conditions (name only), and ALL items with minimal metadata (name, type, equipped status) without descriptions. PF2e-specific: includes traits arrays for items/actions, action costs, rarity, and level. D&D 5e-specific: includes attunement status. Perfect for filtering (e.g., "deviant" trait feats, "fire" trait spells in PF2e), checking equipment, or identifying what to investigate further. Use get-character-entity to fetch full details for specific items, actions, spells, or effects. For an unlinked token (e.g. a summon or a copy of a shared NPC) pass its token ID or token UUID to get that token\'s own effective stats and effects rather than the base actor\'s.',
+          'Retrieve character information optimized for minimal token usage. Returns: full stats (abilities, skills, saves, AC, HP), action names, active effects/conditions (name only), and ALL items with minimal metadata (name, type, equipped status) without descriptions. PF2e-specific: includes traits arrays for items/actions, action costs, rarity, and level. D&D 5e-specific: includes attunement status, and for spells their preparation state (prepared, not prepared, always), casting method (spell, innate, pact, atwill, ritual) and source (granting class/feature such as "class:cleric", or "item: <name>" for spells cast through an item). Perfect for filtering (e.g., "deviant" trait feats, "fire" trait spells in PF2e), checking equipment, or identifying what to investigate further. Use get-character-entity to fetch full details for specific items, actions, spells, or effects. For an unlinked token (e.g. a summon or a copy of a shared NPC) pass its token ID or token UUID to get that token\'s own effective stats and effects rather than the base actor\'s.',
         inputSchema: {
           type: 'object',
           properties: {
@@ -1121,8 +1121,50 @@ export class CharacterTools {
         formattedItem.attunement = item.system.attunement;
       }
 
+      // D&D 5e spells: preparation state, casting method and where the spell comes from
+      if (item.type === 'spell') {
+        Object.assign(formattedItem, this.formatDnD5eSpellSource(item));
+      }
+
       return formattedItem;
     });
+  }
+
+  /**
+   * D&D 5e (4.x+) spell metadata. `system.prepared` is 0 (not prepared),
+   * 1 (prepared) or 2 (always prepared); older versions used
+   * `system.preparation.{mode,prepared}`. `system.sourceItem` names the
+   * granting class/subclass/feature (e.g. "class:cleric"); spells provided
+   * by an item's cast activity arrive with `grantedBy` from the module.
+   */
+  private formatDnD5eSpellSource(item: any): Record<string, unknown> {
+    const system = item.system ?? {};
+    const result: Record<string, unknown> = {};
+
+    const prepared = system.prepared ?? system.preparation?.prepared;
+    const mode = system.preparation?.mode;
+    if (prepared === 2 || mode === 'always') {
+      result.prepared = 'always';
+    } else if (prepared === 1 || prepared === true) {
+      result.prepared = 'prepared';
+    } else if (prepared === 0 || prepared === false) {
+      result.prepared = 'not prepared';
+    }
+
+    const method = system.method ?? (mode && mode !== 'always' ? mode : undefined);
+    if (method) {
+      result.method = method;
+    }
+
+    if (item.grantedBy) {
+      result.source = `item: ${item.grantedBy.name || item.grantedBy.id}`;
+    } else if (typeof system.sourceItem === 'string' && system.sourceItem) {
+      result.source = system.sourceItem;
+    } else if (system.sourceItem?.identifier) {
+      result.source = system.sourceItem.identifier;
+    }
+
+    return result;
   }
 
   private formatEffects(effects: any[]): any[] {

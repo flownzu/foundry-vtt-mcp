@@ -69,6 +69,7 @@ interface CharacterItem {
   img?: string;
   system: Record<string, unknown>;
   effects: Record<string, unknown>[];
+  grantedBy?: { id: string; name: string }; // D&D 5e: item whose cast activity provides this spell
 }
 
 interface CharacterEffect {
@@ -1858,11 +1859,20 @@ export class FoundryDataAccess {
       system: this.sanitizeData((actor as any).system),
       items: actor.items.map(item => {
         const itemData = item.toObject() as Record<string, any>;
+        // D&D 5e: spells cast through an item's "cast" activity carry the
+        // relative UUID of that activity (".Item.<id>.Activity.<id>").
+        const cachedFor: unknown = itemData.flags?.dnd5e?.cachedFor;
+        const grantingItemId =
+          typeof cachedFor === 'string' ? /Item\.([^.]+)/.exec(cachedFor)?.[1] : undefined;
+        const grantingItem = grantingItemId ? actor.items.get(grantingItemId) : undefined;
         return {
           id: item.id,
           name: item.name,
           type: item.type,
           ...(item.img ? { img: item.img } : {}),
+          ...(grantingItemId
+            ? { grantedBy: { id: grantingItemId, name: grantingItem?.name ?? '' } }
+            : {}),
           system: this.sanitizeData(itemData.system ?? {}),
           effects: this.sanitizeData(itemData.effects ?? []),
         };
