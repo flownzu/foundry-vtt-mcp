@@ -124,6 +124,29 @@ const schemas = {
         .optional(),
     })
     .strict(),
+  'document-flags': z
+    .object({
+      action: z.enum(['list', 'set', 'unset']),
+      documentType: z
+        .enum([
+          'JournalEntry',
+          'JournalEntryPage',
+          'Actor',
+          'Item',
+          'Scene',
+          'RollTable',
+          'Playlist',
+          'Macro',
+          'Cards',
+        ])
+        .optional(),
+      document: z.string().min(1),
+      journal: z.string().optional(),
+      scope: z.string().optional(),
+      key: z.string().optional(),
+      value: z.any().optional(),
+    })
+    .strict(),
 } as const;
 
 type ToolName = keyof typeof schemas;
@@ -139,6 +162,7 @@ const queryNames: Record<ToolName, string> = {
   'scene-view': 'sceneView',
   'creature-card': 'creatureCard',
   'document-ownership': 'documentOwnership',
+  'document-flags': 'documentFlags',
 };
 
 const sceneProp = {
@@ -382,6 +406,46 @@ export class TableTools {
                 required: ['user', 'level'],
               },
             },
+          },
+          required: ['action', 'document'],
+        },
+      },
+      {
+        name: 'document-flags',
+        description:
+          'Read or change the flags of a world document (journal, journal page, actor, item, scene, roll table, playlist, macro, cards). ' +
+          'list: all flags, grouped by scope. set: scope + key + value (any JSON); key may be a dotted path. unset: scope + key. ' +
+          'scope is "core", "world", the system id or an active module id. Example: a journal opens with the D&D Beyond sheet, ' +
+          'which puts "Show Players Image" and "To Chat" on every image in its text pages, with scope core, key sheetClass, ' +
+          'value "ddb-importer.DDBJournalSheet"; unset core.sheetClass returns it to the default sheet. ' +
+          'document, documentType and journal work as in document-ownership. Open sheets of the document are re-rendered.',
+        inputSchema: {
+          type: 'object',
+          properties: {
+            action: { type: 'string', enum: ['list', 'set', 'unset'] },
+            documentType: {
+              type: 'string',
+              enum: [
+                'JournalEntry',
+                'JournalEntryPage',
+                'Actor',
+                'Item',
+                'Scene',
+                'RollTable',
+                'Playlist',
+                'Macro',
+                'Cards',
+              ],
+              description: 'Default JournalEntry',
+            },
+            document: { type: 'string' },
+            journal: {
+              type: 'string',
+              description: 'Journal name or id, only for JournalEntryPage',
+            },
+            scope: { type: 'string', description: 'core, world, the system id or a module id' },
+            key: { type: 'string', description: 'Flag key, dotted paths allowed' },
+            value: { description: 'Any JSON value, for set' },
           },
           required: ['action', 'document'],
         },

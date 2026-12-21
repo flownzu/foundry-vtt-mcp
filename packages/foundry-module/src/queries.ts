@@ -161,6 +161,7 @@ export class QueryHandlers {
     CONFIG.queries[`${modulePrefix}.sceneView`] = table.sceneView;
     CONFIG.queries[`${modulePrefix}.creatureCard`] = table.creatureCard;
     CONFIG.queries[`${modulePrefix}.documentOwnership`] = table.documentOwnership;
+    CONFIG.queries[`${modulePrefix}.documentFlags`] = table.documentFlags;
 
     // Phase 7: Token manipulation queries
     CONFIG.queries[`${modulePrefix}.move-token`] = this.handleMoveToken.bind(this);

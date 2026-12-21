@@ -854,3 +854,38 @@ export async function documentOwnership(data: any): Promise<any> {
   await doc.update({ ownership: changes });
   return { success: true, ...ownershipReport(doc) };
 }
+
+// ══════════ Flags beliebiger Dokumente ══════════
+
+export async function documentFlags(data: any): Promise<any> {
+  requireGM();
+  const doc = resolveOwnedDocument(data);
+  const report = () => ({
+    success: true,
+    document: doc.name,
+    type: doc.documentName,
+    uuid: doc.uuid,
+    flags: JSON.parse(JSON.stringify(doc.flags ?? {})),
+  });
+  if (data.action === 'list') return report();
+
+  const scope = String(data.scope ?? '').trim();
+  const key = String(data.key ?? '').trim();
+  if (!scope || !key) throw new Error('scope und key werden gebraucht');
+  if (data.action === 'set') {
+    if (data.value === undefined) throw new Error('value fehlt');
+    await doc.setFlag(scope, key, data.value);
+  } else {
+    await doc.unsetFlag(scope, key);
+  }
+  if (scope === 'core' && key === 'sheetClass') {
+    const sheet = doc._sheet ?? null;
+    if (sheet?.rendered) {
+      await sheet.close();
+      doc._sheet = null;
+    }
+  } else {
+    for (const app of Object.values(doc.apps ?? {})) (app as any).render?.(false);
+  }
+  return report();
+}

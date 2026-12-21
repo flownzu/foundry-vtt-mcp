@@ -124,6 +124,11 @@ export class QuestCreationTools {
               description:
                 'Optional folder name to organize the journal into. The folder is created automatically if it does not exist.',
             },
+            sheet: {
+              type: 'string',
+              description:
+                'Optional sheet for the journal: "ddb" (D&D Beyond Journal: "Show Players Image" and "To Chat" on every image in text pages), "default" (back to the standard sheet) or a sheet class id like "module.ClassName".',
+            },
           },
           required: ['questTitle', 'questDescription'],
         },
@@ -212,6 +217,11 @@ export class QuestCreationTools {
               description:
                 'Optional new name for the page (rename the page while replacing its content).',
             },
+            sheet: {
+              type: 'string',
+              description:
+                'Optional sheet for the journal: "ddb" (D&D Beyond Journal: "Show Players Image" and "To Chat" on every image in text pages), "default" (back to the standard sheet) or a sheet class id like "module.ClassName".',
+            },
           },
           required: ['journalId', 'pageId', 'newContent'],
         },
@@ -293,6 +303,7 @@ export class QuestCreationTools {
           )
           .optional(),
         folderName: z.string().optional(),
+        sheet: z.string().min(1).optional(),
       });
 
       const request = requestSchema.parse(args);
@@ -312,11 +323,16 @@ export class QuestCreationTools {
         throw new Error(result?.error || 'Failed to create quest journal');
       }
 
+      const sheet = request.sheet
+        ? await this.applyJournalSheet(result.id, request.sheet)
+        : undefined;
+
       return {
         success: true,
         journalId: result.id,
         journalName: result.name,
         pageCount: result.pageCount || 1,
+        ...(sheet ? { sheet } : {}),
         content: questContent,
         message: `Quest "${request.questTitle}" created successfully with ${result.pageCount || 1} page(s)`,
       };
@@ -568,6 +584,22 @@ export class QuestCreationTools {
    * Handle replace journal page request
    * Replaces the ENTIRE content of a specific journal page (no append).
    */
+  /** Setzt oder entfernt flags.core.sheetClass eines Journals. "ddb" und "default" sind Kurzformen. */
+  private async applyJournalSheet(journalId: string, sheet: string): Promise<string> {
+    const value =
+      sheet === 'ddb' ? 'ddb-importer.DDBJournalSheet' : sheet === 'default' ? null : sheet;
+    const result = await this.foundryClient.query('foundry-mcp-bridge.documentFlags', {
+      action: value === null ? 'unset' : 'set',
+      documentType: 'JournalEntry',
+      document: journalId,
+      scope: 'core',
+      key: 'sheetClass',
+      ...(value === null ? {} : { value }),
+    });
+    if (!result?.success) throw new Error(result?.error || 'Failed to set journal sheet');
+    return result.flags?.core?.sheetClass ?? 'default';
+  }
+
   async handleReplaceJournalPage(args: any): Promise<any> {
     try {
       const requestSchema = z.object({
@@ -575,6 +607,7 @@ export class QuestCreationTools {
         pageId: z.string().min(1, 'Page ID is required'),
         newContent: z.string().min(1, 'New content is required'),
         newPageName: z.string().optional(),
+        sheet: z.string().min(1).optional(),
       });
 
       const request = requestSchema.parse(args);
@@ -624,9 +657,14 @@ export class QuestCreationTools {
       );
       const verifyContent = verifyResult?.content || '';
 
+      const sheet = request.sheet
+        ? await this.applyJournalSheet(request.journalId, request.sheet)
+        : undefined;
+
       return {
         success: true,
         message: `Page content replaced successfully`,
+        ...(sheet ? { sheet } : {}),
         pageId: result.pageId,
         pageName: request.newPageName || result.pageName,
         verified: verifyContent.length > 0,
