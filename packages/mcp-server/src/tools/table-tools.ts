@@ -124,6 +124,15 @@ const schemas = {
         .optional(),
     })
     .strict(),
+  'journal-image-page': z
+    .object({
+      journal: z.string().min(1),
+      name: z.string().min(1),
+      src: z.string().min(1),
+      caption: z.string().optional(),
+      page: z.string().optional(),
+    })
+    .strict(),
 } as const;
 
 type ToolName = keyof typeof schemas;
@@ -139,6 +148,7 @@ const queryNames: Record<ToolName, string> = {
   'scene-view': 'sceneView',
   'creature-card': 'creatureCard',
   'document-ownership': 'documentOwnership',
+  'journal-image-page': 'journalImagePage',
 };
 
 const sceneProp = {
@@ -384,6 +394,26 @@ export class TableTools {
             },
           },
           required: ['action', 'document'],
+        },
+      },
+      {
+        name: 'journal-image-page',
+        description:
+          'Add an image page to a journal, or change one. Image pages are what Foundry offers "Show Players" for, unlike images ' +
+          'embedded in a text page. journal: name or id. name: page name. src: path of the image as Foundry serves it, e.g. ' +
+          'worlds/<world>/assets/npcs/portrait.webp (the file must exist). caption: optional text under the image. page: name or id ' +
+          'of an existing page to change instead; without it, a page with the same name and type image is changed, else a new one is added ' +
+          "at the end. The page inherits the journal's visibility.",
+        inputSchema: {
+          type: 'object',
+          properties: {
+            journal: { type: 'string' },
+            name: { type: 'string' },
+            src: { type: 'string' },
+            caption: { type: 'string' },
+            page: { type: 'string', description: 'Existing page to change, name or id' },
+          },
+          required: ['journal', 'name', 'src'],
         },
       },
     ];
