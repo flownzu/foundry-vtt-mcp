@@ -1655,7 +1655,6 @@ async function startBackend(): Promise<void> {
                 case 'scene-view':
                 case 'creature-card':
                 case 'document-ownership':
-                case 'journal-image-page':
                   result = await tableTools.handle(name, args);
 
                   break;
